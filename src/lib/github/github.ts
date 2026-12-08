@@ -15,6 +15,7 @@ import {
 	type DirEntry,
 	type FileData,
 	type RepoInfo,
+	type RepoList,
 	type RepoRef,
 	type Viewer
 } from './backend';
@@ -169,22 +170,31 @@ export class GitHubBackend implements Backend {
 		return { login: user.login, name: user.name, avatarUrl: user.avatar_url };
 	}
 
-	async listRepos(): Promise<string[]> {
-		type Repo = { full_name: string };
+	async listRepos(): Promise<RepoList> {
 		if (!isAppToken(await this.tokenStep(() => this.tokens.get()))) {
-			const repos = await this.json<Repo[]>('/user/repos?per_page=100&sort=pushed');
-			return repos.map((r) => r.full_name);
+			const repos = await this.json<{ full_name: string }[]>(
+				'/user/repos?per_page=100&sort=pushed'
+			);
+			return { names: repos.map((r) => r.full_name), installed: false };
 		}
 		// a GitHub App only reaches the repositories it has been installed on
 		const { installations } = await this.json<{ installations: { id: number }[] }>(
 			'/user/installations?per_page=100'
 		);
-		const pages = await Promise.all(
-			installations.map(({ id }) =>
-				this.json<{ repositories: Repo[] }>(`/user/installations/${id}/repositories?per_page=100`)
-			)
-		);
-		return pages.flatMap((page) => page.repositories.map((r) => r.full_name));
+		const names = await Promise.all(installations.map(({ id }) => this.installationRepos(id)));
+		return { names: names.flat().sort((a, b) => a.localeCompare(b)), installed: true };
+	}
+
+	/** Every page: the repository picker offers nothing that isn't listed */
+	private async installationRepos(id: number): Promise<string[]> {
+		const names: string[] = [];
+		for (let page = 1; ; page++) {
+			const { repositories } = await this.json<{ repositories: { full_name: string }[] }>(
+				`/user/installations/${id}/repositories?per_page=100&page=${page}`
+			);
+			names.push(...repositories.map((r) => r.full_name));
+			if (repositories.length < 100) return names;
+		}
 	}
 
 	async getRepo(owner: string, name: string): Promise<RepoInfo> {

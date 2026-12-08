@@ -29,8 +29,10 @@ token is needed and nothing is sent to GitHub.
    screen asks for a
    [fine-grained token](https://github.com/settings/personal-access-tokens/new)
    instead, with **Contents: read and write** on your content repository.
-2. Sign in and enter `owner/name`. A deployed copy opens the repository it was
-   built from instead: switch with the repository button in the header.
+2. Sign in and choose a repository from the list of those your GitHub App is
+   installed on. The app remembers it; switch with the repository button in the
+   header. With a token you type `owner/name` instead, and a deployed copy opens
+   the repository it was built from.
 3. If the repository has no `.pages.yml`, open **Configuration** and commit the
    starter template.
 
@@ -62,7 +64,7 @@ GitHub App and its origin allowed by the Worker.
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `site.name`, `site.description` | Content Kit | Shown in the header and sign-in screen |
-| `repo.owner`, `repo.name` | the repository it was built from | Opened after sign-in |
+| `repo.owner`, `repo.name` | with a GitHub App, none: users pick from the list. Otherwise the repository it was built from | Opened after sign-in |
 | `repo.branch` | the default branch | |
 | `allowRepoSwitch` | `true` | Let users open other repositories |
 | `configPath` | `.pages.yml` | Content configuration file |
@@ -153,7 +155,8 @@ try changes to `src/lib/github/github.ts` against a scratch repository too.
 - A collection folder loads in one query, with no pagination. Very large folders
   will be slow or fail.
 - Uploads are capped at 10 MB.
-- Repository suggestions and the branch list show the first 100.
+- With a token, repository suggestions show the first 100. So does the branch
+  list.
 - No drafts or pull request workflow: saves go straight to the selected branch.
 - Links don't include the repository, so a shared URL opens in whichever
   repository the viewer last used.

@@ -23,6 +23,13 @@ export interface RepoInfo {
 	canPush: boolean;
 }
 
+export interface RepoList {
+	/** Each as "owner/name" */
+	names: string[];
+	/** True when this is everything a GitHub App is installed on, not just suggestions */
+	installed: boolean;
+}
+
 export interface DirEntry {
 	name: string;
 	path: string;
@@ -55,7 +62,7 @@ export interface CommitResult {
 export interface Backend {
 	readonly kind: 'github' | 'demo';
 	getViewer(): Promise<Viewer>;
-	listRepos(): Promise<string[]>;
+	listRepos(): Promise<RepoList>;
 	getRepo(owner: string, name: string): Promise<RepoInfo>;
 	listBranches(owner: string, name: string): Promise<string[]>;
 	/** A missing folder is an empty list */

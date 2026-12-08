@@ -16,8 +16,9 @@ export default defineCmsConfig({
 		description: 'A static CMS that commits straight to GitHub'
 	},
 
-	// Repository opened after sign-in. Leave owner/name empty to auto-detect the
-	// repository the app was built from (GitHub Actions), branch empty to use the
+	// Repository opened after sign-in. With a GitHub App set up below, leave
+	// owner/name empty to let users pick from a list. Without one, empty means the
+	// repository the app was built from (GitHub Actions). An empty branch means the
 	// repository's default branch.
 	repo: {
 		owner: '',

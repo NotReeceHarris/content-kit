@@ -238,31 +238,50 @@ describe('GitHub sign-in tokens', () => {
 		expect(unauthorized).toHaveBeenCalledTimes(times);
 	});
 
-	it('lists the repositories a GitHub App is installed on', async () => {
-		const { api, calls } = (() => {
-			const calls: string[] = [];
-			const answers = [
-				reply({ installations: [{ id: 1 }, { id: 2 }] }),
-				reply({ repositories: [{ full_name: 'a/one' }] }),
-				reply({ repositories: [{ full_name: 'b/two' }] })
-			];
-			const fetcher = vi.fn(async (url: any) => {
-				calls.push(String(url).replace('https://api.github.com', ''));
-				return answers.shift()!;
-			});
-			return { api: new GitHubBackend('ghu_x', () => {}, fetcher as typeof fetch), calls };
-		})();
-		await expect(api.listRepos()).resolves.toEqual(['a/one', 'b/two']);
+	/** A GitHub App backend that answers by path, since installations load in parallel */
+	function installedOn(repos: Record<number, string[]>) {
+		const calls: string[] = [];
+		const fetcher = vi.fn(async (input: any) => {
+			const url = new URL(String(input));
+			calls.push(url.pathname + url.search);
+			const id = /installations\/(\d+)\//.exec(url.pathname)?.[1];
+			if (!id) return reply({ installations: Object.keys(repos).map((k) => ({ id: Number(k) })) });
+			const start = (Number(url.searchParams.get('page')) - 1) * 100;
+			const page = repos[Number(id)].slice(start, start + 100);
+			return reply({ repositories: page.map((full_name) => ({ full_name })) });
+		});
+		return { api: new GitHubBackend('ghu_x', () => {}, fetcher as typeof fetch), calls };
+	}
+
+	it('lists what a GitHub App is installed on, in name order', async () => {
+		const { api, calls } = installedOn({ 1: ['b/two'], 2: ['C/three', 'a/one'] });
+		await expect(api.listRepos()).resolves.toEqual({
+			names: ['a/one', 'b/two', 'C/three'],
+			installed: true
+		});
 		expect(calls).toEqual([
 			'/user/installations?per_page=100',
-			'/user/installations/1/repositories?per_page=100',
-			'/user/installations/2/repositories?per_page=100'
+			'/user/installations/1/repositories?per_page=100&page=1',
+			'/user/installations/2/repositories?per_page=100&page=1'
 		]);
 	});
 
-	it('lists every repository for other tokens', async () => {
+	it('reads every page of a large installation', async () => {
+		const all = Array.from({ length: 201 }, (_, i) => `a/repo-${i}`);
+		const { api, calls } = installedOn({ 1: all });
+		const { names } = await api.listRepos();
+		expect(new Set(names)).toEqual(new Set(all));
+		expect(calls).toHaveLength(4);
+	});
+
+	it('reports an app that is installed nowhere', async () => {
+		const { api } = installedOn({});
+		await expect(api.listRepos()).resolves.toEqual({ names: [], installed: true });
+	});
+
+	it('only suggests repositories for other tokens', async () => {
 		const { api, calls } = backend(reply([{ full_name: 'a/one' }]));
-		await expect(api.listRepos()).resolves.toEqual(['a/one']);
+		await expect(api.listRepos()).resolves.toEqual({ names: ['a/one'], installed: false });
 		expect(calls[0].url).toContain('/user/repos?');
 	});
 

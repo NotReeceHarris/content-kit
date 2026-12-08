@@ -9,6 +9,7 @@ import {
 	type DirEntry,
 	type FileData,
 	type RepoInfo,
+	type RepoList,
 	type RepoRef,
 	type Viewer
 } from './backend';
@@ -60,8 +61,8 @@ export class DemoBackend implements Backend {
 		return { login: 'demo', name: 'Demo user', avatarUrl: '' };
 	}
 
-	async listRepos(): Promise<string[]> {
-		return [`${DEMO_REPO.owner}/${DEMO_REPO.name}`];
+	async listRepos(): Promise<RepoList> {
+		return { names: [`${DEMO_REPO.owner}/${DEMO_REPO.name}`], installed: false };
 	}
 
 	async getRepo(): Promise<RepoInfo> {

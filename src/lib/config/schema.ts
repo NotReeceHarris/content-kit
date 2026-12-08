@@ -71,9 +71,14 @@ export function mergeConfig(user: UserCmsConfig): CmsConfig {
 	return result as unknown as CmsConfig;
 }
 
-/** Fill empty repo.owner/name from the "owner/name" GITHUB_REPOSITORY value */
+/**
+ * Fill empty repo.owner/name from the "owner/name" GITHUB_REPOSITORY value.
+ * Not when users can pick from a GitHub App's repository list instead.
+ */
 export function applyRepoFallback(config: CmsConfig, repository: string): void {
 	if (config.repo.owner && config.repo.name) return;
+	const { clientId, proxyUrl, appSlug } = config.auth.oauth;
+	if (config.allowRepoSwitch && clientId && proxyUrl && appSlug) return;
 	const [owner, name] = repository.split('/');
 	if (owner && name) {
 		config.repo.owner ||= owner;
