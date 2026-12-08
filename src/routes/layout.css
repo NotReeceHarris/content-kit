@@ -1,0 +1,167 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Fumadocs-style neutral palette, shared with Discussion Kit */
+:root {
+	--fd-background: hsl(0 0% 100%);
+	--fd-foreground: hsl(0 0% 3.9%);
+	--fd-muted: hsl(0 0% 96.1%);
+	--fd-muted-foreground: hsl(0 0% 45.1%);
+	--fd-card: hsl(0 0% 99.7%);
+	--fd-border: hsl(0 0% 89.8%);
+	--fd-primary: hsl(0 0% 9%);
+	--fd-primary-foreground: hsl(0 0% 98%);
+	--fd-accent: hsl(0 0% 94.1%);
+	--fd-accent-foreground: hsl(0 0% 9%);
+	--fd-ring: hsl(0 0% 63.9%);
+	--fd-link: hsl(210 100% 42%);
+}
+
+.dark {
+	--fd-background: hsl(0 0% 5.5%);
+	--fd-foreground: hsl(0 0% 92%);
+	--fd-muted: hsl(0 0% 12.9%);
+	--fd-muted-foreground: hsl(0 0% 60.9%);
+	--fd-card: hsl(0 0% 8%);
+	--fd-border: hsl(0 0% 15.5%);
+	--fd-primary: hsl(0 0% 98%);
+	--fd-primary-foreground: hsl(0 0% 9%);
+	--fd-accent: hsl(0 0% 14.9%);
+	--fd-accent-foreground: hsl(0 0% 98%);
+	--fd-ring: hsl(0 0% 40%);
+	--fd-link: hsl(210 100% 66%);
+	color-scheme: dark;
+}
+
+@theme inline {
+	--color-fd-background: var(--fd-background);
+	--color-fd-foreground: var(--fd-foreground);
+	--color-fd-muted: var(--fd-muted);
+	--color-fd-muted-foreground: var(--fd-muted-foreground);
+	--color-fd-card: var(--fd-card);
+	--color-fd-border: var(--fd-border);
+	--color-fd-primary: var(--fd-primary);
+	--color-fd-primary-foreground: var(--fd-primary-foreground);
+	--color-fd-accent: var(--fd-accent);
+	--color-fd-accent-foreground: var(--fd-accent-foreground);
+	--color-fd-ring: var(--fd-ring);
+	--color-fd-link: var(--fd-link);
+
+	--font-sans:
+		'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
+		Arial, sans-serif;
+}
+
+html {
+	@apply bg-fd-background text-fd-foreground antialiased;
+	scrollbar-gutter: stable;
+}
+
+body {
+	@apply font-sans text-[15px];
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--fd-border) transparent;
+}
+
+@layer base {
+	button:not(:disabled) {
+		cursor: pointer;
+	}
+}
+
+@layer components {
+	.btn {
+		@apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-fd-border bg-fd-card px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors hover:bg-fd-accent disabled:pointer-events-none disabled:opacity-50;
+	}
+	.btn-primary {
+		@apply border-transparent bg-fd-primary text-fd-primary-foreground hover:bg-fd-primary/90;
+	}
+	.btn-danger {
+		@apply border-red-500/30 text-red-500 hover:bg-red-500/10;
+	}
+	.btn-sm {
+		@apply gap-1 rounded-md px-2 py-1 text-xs;
+	}
+	.input {
+		@apply w-full rounded-lg border border-fd-border bg-fd-background px-3 py-2 text-sm outline-none placeholder:text-fd-muted-foreground focus:ring-2 focus:ring-fd-ring read-only:bg-fd-muted/50 disabled:opacity-60;
+	}
+	.card {
+		@apply rounded-xl border border-fd-border bg-fd-card;
+	}
+	.notice {
+		@apply rounded-xl border border-fd-border bg-fd-muted/50 p-3 text-sm;
+	}
+	.notice-error {
+		@apply border-red-500/30 bg-red-500/5 text-red-500;
+	}
+	.notice-warning {
+		@apply border-amber-500/40 bg-amber-500/5;
+	}
+	.empty {
+		@apply rounded-2xl border border-dashed border-fd-border px-4 py-14 text-center text-sm text-fd-muted-foreground;
+	}
+}
+
+/* Markdown preview */
+.markdown {
+	@apply text-[15px] leading-7;
+	overflow-wrap: anywhere;
+}
+.markdown > :first-child {
+	margin-top: 0;
+}
+.markdown > :last-child {
+	margin-bottom: 0;
+}
+.markdown :is(p, ul, ol, blockquote, pre, table) {
+	@apply my-3;
+}
+.markdown :is(h1, h2, h3, h4) {
+	@apply mt-6 mb-3 font-semibold tracking-tight;
+}
+.markdown h1 {
+	@apply text-2xl;
+}
+.markdown h2 {
+	@apply text-xl;
+}
+.markdown h3 {
+	@apply text-lg;
+}
+.markdown a {
+	@apply font-medium text-fd-link hover:underline;
+}
+.markdown ul {
+	@apply list-disc pl-6;
+}
+.markdown ol {
+	@apply list-decimal pl-6;
+}
+.markdown blockquote {
+	@apply border-l-2 border-fd-border pl-4 text-fd-muted-foreground;
+}
+.markdown code {
+	@apply rounded-md border border-fd-border bg-fd-muted px-1.5 py-0.5 font-mono text-[13px];
+}
+.markdown pre {
+	@apply overflow-x-auto rounded-xl border border-fd-border bg-fd-card p-4;
+}
+.markdown pre code {
+	@apply border-0 bg-transparent p-0;
+}
+.markdown img {
+	@apply max-w-full rounded-lg border border-fd-border;
+}
+.markdown table {
+	@apply block w-max max-w-full overflow-x-auto border-collapse text-sm;
+}
+.markdown :is(th, td) {
+	@apply border border-fd-border px-3 py-1.5;
+}
+.markdown .anchor {
+	@apply hidden;
+}
