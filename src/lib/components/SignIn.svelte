@@ -7,6 +7,15 @@
 	let error = $state<string | null>(null);
 	let busy = $state(false);
 
+	const message = (err: unknown) => (err instanceof Error ? err.message : 'Sign in failed.');
+
+	function signInWithGitHub() {
+		error = null;
+		auth
+			.beginOAuth(`${location.origin}${resolve('/auth/callback')}`)
+			.catch((err) => (error = message(err)));
+	}
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (!token.trim()) return;
@@ -16,7 +25,7 @@
 			await auth.signInWithToken(token);
 			token = '';
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Sign in failed.';
+			error = message(err);
 		} finally {
 			busy = false;
 		}
@@ -31,13 +40,20 @@
 
 	<div class="card p-5">
 		{#if auth.oauthAvailable}
-			<button type="button" class="btn btn-primary w-full" onclick={() => auth.beginOAuth(`${location.origin}${resolve('/auth/callback')}`)}>
-				Continue with GitHub
-			</button>
-		{/if}
-
-		{#if config.auth.allowToken}
-			<form onsubmit={submit} class={auth.oauthAvailable ? 'mt-4 border-t border-fd-border pt-4' : ''}>
+			<button type="button" class="btn btn-primary w-full" onclick={signInWithGitHub}>Sign in with GitHub</button>
+			{#if error}
+				<p class="mt-3 text-sm text-red-500">{error}</p>
+			{/if}
+			{#if auth.installUrl}
+				<p class="mt-3 text-center text-xs text-fd-muted-foreground">
+					First time?
+					<a class="text-fd-link hover:underline" href={auth.installUrl} target="_blank" rel="noreferrer">Install the app</a>
+					on your content repository.
+				</p>
+			{/if}
+		{:else if config.auth.allowToken}
+			<!-- the fallback for a copy that hasn't set GitHub sign-in up -->
+			<form onsubmit={submit}>
 				<label class="mb-1 block text-sm font-medium" for="ck-token">Personal access token</label>
 				<input id="ck-token" type="password" bind:value={token} placeholder="github_pat_…" autocomplete="off" class="input mb-2" />
 				<p class="mb-3 text-xs text-fd-muted-foreground">
@@ -48,11 +64,11 @@
 				{#if error}
 					<p class="mb-3 text-sm text-red-500">{error}</p>
 				{/if}
-				<button type="submit" class="btn w-full {auth.oauthAvailable ? '' : 'btn-primary'}" disabled={busy || !token.trim()}>
+				<button type="submit" class="btn btn-primary w-full" disabled={busy || !token.trim()}>
 					{busy ? 'Signing in…' : 'Sign in with token'}
 				</button>
 			</form>
-		{:else if !auth.oauthAvailable}
+		{:else}
 			<p class="notice notice-error">No sign-in method is enabled. Check cms.config.ts.</p>
 		{/if}
 	</div>

@@ -186,6 +186,99 @@ describe('GitHub reads', () => {
 	});
 });
 
+describe('GitHub sign-in tokens', () => {
+	const user = () => reply({ login: 'u', name: null, avatar_url: '' });
+
+	/** A backend over a token provider, recording which token each request used */
+	function withProvider(
+		provider: { get: () => Promise<string>; replace: () => Promise<string | null> },
+		...responses: Response[]
+	) {
+		const used: string[] = [];
+		const unauthorized = vi.fn();
+		const fetcher = vi.fn(async (_: any, init: any) => {
+			used.push(init.headers.Authorization.replace('Bearer ', ''));
+			return responses.shift()!;
+		});
+		return { api: new GitHubBackend(provider, unauthorized, fetcher as typeof fetch), used, unauthorized };
+	}
+
+	it('retries a rejected request with a renewed token', async () => {
+		const { api, used, unauthorized } = withProvider(
+			{ get: async () => 'a', replace: async () => 'b' },
+			reply({}, 401),
+			user()
+		);
+		await expect(api.getViewer()).resolves.toMatchObject({ login: 'u' });
+		expect(used).toEqual(['a', 'b']);
+		expect(unauthorized).not.toHaveBeenCalled();
+	});
+
+	it('signs out when the renewed token is rejected too', async () => {
+		const { api, used, unauthorized } = withProvider(
+			{ get: async () => 'a', replace: async () => 'b' },
+			reply({}, 401),
+			reply({}, 401)
+		);
+		await expect(api.getViewer()).rejects.toMatchObject({ status: 401 });
+		expect(used).toHaveLength(2);
+		expect(unauthorized).toHaveBeenCalledOnce();
+	});
+
+	it.each([
+		['signs out when the session is over', new ApiError('over', 401), 1],
+		['stays signed in when renewal fails for now', new ApiError('offline'), 0]
+	])('%s', async (_, failure, times) => {
+		const { api, used, unauthorized } = withProvider({
+			get: () => Promise.reject(failure),
+			replace: async () => null
+		});
+		await expect(api.getViewer()).rejects.toBe(failure);
+		expect(used).toEqual([]);
+		expect(unauthorized).toHaveBeenCalledTimes(times);
+	});
+
+	it('lists the repositories a GitHub App is installed on', async () => {
+		const { api, calls } = (() => {
+			const calls: string[] = [];
+			const answers = [
+				reply({ installations: [{ id: 1 }, { id: 2 }] }),
+				reply({ repositories: [{ full_name: 'a/one' }] }),
+				reply({ repositories: [{ full_name: 'b/two' }] })
+			];
+			const fetcher = vi.fn(async (url: any) => {
+				calls.push(String(url).replace('https://api.github.com', ''));
+				return answers.shift()!;
+			});
+			return { api: new GitHubBackend('ghu_x', () => {}, fetcher as typeof fetch), calls };
+		})();
+		await expect(api.listRepos()).resolves.toEqual(['a/one', 'b/two']);
+		expect(calls).toEqual([
+			'/user/installations?per_page=100',
+			'/user/installations/1/repositories?per_page=100',
+			'/user/installations/2/repositories?per_page=100'
+		]);
+	});
+
+	it('lists every repository for other tokens', async () => {
+		const { api, calls } = backend(reply([{ full_name: 'a/one' }]));
+		await expect(api.listRepos()).resolves.toEqual(['a/one']);
+		expect(calls[0].url).toContain('/user/repos?');
+	});
+
+	it('explains a refused write by a GitHub App', async () => {
+		const refused = reply({
+			errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by integration' }]
+		});
+		const { api } = withProvider(
+			{ get: async () => 'ghu_x', replace: async () => null },
+			head('h1', 'sha1'),
+			refused
+		);
+		await expect(api.commit(ref, change)).rejects.toThrow(/not be installed on this repository/);
+	});
+});
+
 describe('demo repository', () => {
 	it('uses real git blob ids', async () => {
 		// `echo hello | git hash-object --stdin`

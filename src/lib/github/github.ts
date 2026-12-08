@@ -18,9 +18,14 @@ import {
 	type RepoRef,
 	type Viewer
 } from './backend';
+import { fixedToken, isAppToken, type TokenProvider } from './oauth';
 import { CREATE_COMMIT, headQuery, LIST_DIR } from './queries';
 
 const API = 'https://api.github.com';
+
+/** What a refused write usually means for someone signed in through a GitHub App */
+const NOT_INSTALLED =
+	' The app may not be installed on this repository, or lacks "Contents: read and write".';
 
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 const repoUrl = (owner: string, name: string) =>
@@ -58,30 +63,56 @@ function isStaleHead(error: unknown): boolean {
 export class GitHubBackend implements Backend {
 	readonly kind = 'github';
 
+	private tokens: TokenProvider;
+	/** Whether the last request was made with a GitHub App user token */
+	private app = false;
+
 	constructor(
-		private token: string,
+		tokens: string | TokenProvider,
 		private onUnauthorized: () => void = () => {},
 		private fetcher: typeof fetch = (input, init) => fetch(input, init)
-	) {}
+	) {
+		this.tokens = typeof tokens === 'string' ? fixedToken(tokens) : tokens;
+	}
+
+	/** Run a token step; one that finds the session over signs the user out */
+	private async tokenStep<T>(step: () => Promise<T>): Promise<T> {
+		try {
+			return await step();
+		} catch (error) {
+			if (error instanceof ApiError && error.status === 401) this.onUnauthorized();
+			throw error;
+		}
+	}
 
 	private async request(
 		path: string,
 		{ accept, ...init }: RequestInit & { accept?: string } = {}
 	): Promise<Response> {
-		const res = await this.fetcher(`${API}${path}`, {
-			...init,
-			// GitHub marks responses cacheable for 60s; an editor needs them fresh
-			cache: 'no-store',
-			headers: {
-				Authorization: `Bearer ${this.token}`,
-				Accept: accept ?? 'application/vnd.github+json',
-				'X-GitHub-Api-Version': '2022-11-28',
-				...(init.body ? { 'Content-Type': 'application/json' } : {})
-			}
-		});
+		const send = (token: string) => {
+			this.app = isAppToken(token);
+			return this.fetcher(`${API}${path}`, {
+				...init,
+				// GitHub marks responses cacheable for 60s; an editor needs them fresh
+				cache: 'no-store',
+				headers: {
+					Authorization: `Bearer ${token}`,
+					Accept: accept ?? 'application/vnd.github+json',
+					'X-GitHub-Api-Version': '2022-11-28',
+					...(init.body ? { 'Content-Type': 'application/json' } : {})
+				}
+			});
+		};
+		const token = await this.tokenStep(() => this.tokens.get());
+		let res = await send(token);
+		if (res.status === 401) {
+			// it may have expired, or been replaced by another tab
+			const next = await this.tokenStep(() => this.tokens.replace(token));
+			if (next) res = await send(next);
+		}
 		if (res.status === 401) {
 			this.onUnauthorized();
-			throw new ApiError('Your GitHub token is no longer valid. Please sign in again.', 401);
+			throw new ApiError('Your GitHub sign-in is no longer valid. Please sign in again.', 401);
 		}
 		return res;
 	}
@@ -93,9 +124,11 @@ export class GitHubBackend implements Backend {
 		const body = (await res.json().catch(() => ({}))) as { message?: string };
 		const hint =
 			res.status === 404
-				? ' Check the name, and that your token can access this repository.'
+				? ` Check the name, and that ${this.app ? 'the app is installed on' : 'your token can access'} this repository.`
 				: res.status === 403
-					? ' Your token may be missing the "Contents: read and write" permission.'
+					? this.app
+						? NOT_INSTALLED
+						: ' Your token may be missing the "Contents: read and write" permission.'
 					: '';
 		throw new ApiError(
 			`GitHub: ${body.message ?? `request failed (${res.status})`}.${hint}`,
@@ -119,7 +152,13 @@ export class GitHubBackend implements Backend {
 			body: JSON.stringify({ query, variables })
 		});
 		const fatal = body.errors?.filter((e) => !(body.data && tolerate(e)));
-		if (fatal?.length) throw new GraphQLError(fatal);
+		if (fatal?.length) {
+			const error = new GraphQLError(fatal);
+			if (this.app && /not accessible by integration/i.test(error.message)) {
+				error.message += `.${NOT_INSTALLED}`;
+			}
+			throw error;
+		}
 		return body.data as T;
 	}
 
@@ -131,8 +170,21 @@ export class GitHubBackend implements Backend {
 	}
 
 	async listRepos(): Promise<string[]> {
-		const repos = await this.json<{ full_name: string }[]>('/user/repos?per_page=100&sort=pushed');
-		return repos.map((r) => r.full_name);
+		type Repo = { full_name: string };
+		if (!isAppToken(await this.tokenStep(() => this.tokens.get()))) {
+			const repos = await this.json<Repo[]>('/user/repos?per_page=100&sort=pushed');
+			return repos.map((r) => r.full_name);
+		}
+		// a GitHub App only reaches the repositories it has been installed on
+		const { installations } = await this.json<{ installations: { id: number }[] }>(
+			'/user/installations?per_page=100'
+		);
+		const pages = await Promise.all(
+			installations.map(({ id }) =>
+				this.json<{ repositories: Repo[] }>(`/user/installations/${id}/repositories?per_page=100`)
+			)
+		);
+		return pages.flatMap((page) => page.repositories.map((r) => r.full_name));
 	}
 
 	async getRepo(owner: string, name: string): Promise<RepoInfo> {

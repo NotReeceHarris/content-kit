@@ -24,10 +24,13 @@ token is needed and nothing is sent to GitHub.
 
 ## Use it on a real repository
 
-1. Sign in with a [fine-grained token](https://github.com/settings/personal-access-tokens/new)
-   limited to your content repository, with **Contents: read and write**.
-2. Enter `owner/name`. A deployed copy opens the repository it was built from
-   instead: switch with the repository button in the header.
+1. Set up **Sign in with GitHub**: see
+   [oauth-proxy/README.md](oauth-proxy/README.md). Until you have, the sign-in
+   screen asks for a
+   [fine-grained token](https://github.com/settings/personal-access-tokens/new)
+   instead, with **Contents: read and write** on your content repository.
+2. Sign in and enter `owner/name`. A deployed copy opens the repository it was
+   built from instead: switch with the repository button in the header.
 3. If the repository has no `.pages.yml`, open **Configuration** and commit the
    starter template.
 
@@ -44,13 +47,15 @@ The workflow assumes a project site (`<user>.github.io/<repo>`). For a custom
 domain or a `<user>.github.io` repository, set `BASE_PATH` to `''` in
 `.github/workflows/deploy.yml`.
 
-"Continue with GitHub" is optional: see [oauth-proxy/README.md](oauth-proxy/README.md).
+For sign-in on the deployed site, its address must be a callback URL of your
+GitHub App and its origin allowed by the Worker.
 
-> **Security note.** The token is kept in the browser's `localStorage`, which is
-> shared by everything on the same origin. All project sites under
+> **Security note.** Your sign-in is kept in the browser's `localStorage`, which
+> is shared by everything on the same origin. All project sites under
 > `<user>.github.io` share one origin, so any other page you publish there could
-> read it. Use a custom domain for a real deployment, and a token limited to the
-> content repository.
+> read it. Use a custom domain for a real deployment, and give the sign-in access
+> to the content repository only (a GitHub App installed on it, or a fine-grained
+> token).
 
 ## App settings: `cms.config.ts`
 
@@ -61,12 +66,14 @@ domain or a `<user>.github.io` repository, set `BASE_PATH` to `''` in
 | `repo.branch` | the default branch | |
 | `allowRepoSwitch` | `true` | Let users open other repositories |
 | `configPath` | `.pages.yml` | Content configuration file |
-| `auth.allowToken` | `true` | Token sign-in |
-| `auth.oauth.clientId`, `.proxyUrl`, `.scope` | empty, empty, `repo` | OAuth sign-in |
+| `auth.oauth.clientId`, `.proxyUrl` | empty | Sign in with GitHub |
+| `auth.oauth.appSlug` | empty | Your GitHub App's URL name, for install links |
+| `auth.oauth.scope` | `repo` | Used by an OAuth app only |
+| `auth.allowToken` | `true` | Token sign-in, only while GitHub sign-in isn't set up |
 | `demo` | `true` | Show the demo button |
 
 `allowRepoSwitch: false` keeps the app's screens on one repository. It is not a
-security boundary: what a user can change is decided by their token.
+security boundary: what a user can change is decided by their GitHub access.
 
 ## Content settings: `.pages.yml`
 
@@ -133,7 +140,7 @@ src/lib/content/         .pages.yml reader, file parsing, validation
 src/lib/github/          Backend interface: GitHub API and in-memory demo
 src/lib/components/      editor, form fields, media library
 src/routes/              pages
-oauth-proxy/             optional Cloudflare Worker
+oauth-proxy/             sign-in Cloudflare Worker
 tests/                   unit tests
 ```
 
@@ -150,8 +157,8 @@ try changes to `src/lib/github/github.ts` against a scratch repository too.
 - No drafts or pull request workflow: saves go straight to the selected branch.
 - Links don't include the repository, so a shared URL opens in whichever
   repository the viewer last used.
-- Unit tests cover content parsing, both backends and the OAuth worker, not the
-  Svelte components or sign-in and session handling.
+- Unit tests cover content parsing, both backends, token renewal and the sign-in
+  Worker, not the Svelte components or session handling.
 
 ## License
 

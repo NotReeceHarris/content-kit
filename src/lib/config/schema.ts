@@ -19,12 +19,16 @@ export interface CmsConfig {
 	/** Path of the content configuration file inside the content repository */
 	configPath: string;
 	auth: {
+		/** Personal access token sign-in, shown only while `oauth` is not set up */
 		allowToken: boolean;
+		/** "Sign in with GitHub", through a GitHub App or an OAuth app */
 		oauth: {
 			clientId: string;
-			/** Token-exchange proxy: POST { code } → { access_token } */
+			/** Token-exchange proxy (oauth-proxy/worker.js) */
 			proxyUrl: string;
-			/** `repo` covers private repositories, `public_repo` only public ones */
+			/** GitHub App only: its URL name, as in github.com/apps/<appSlug> */
+			appSlug: string;
+			/** OAuth app only: `repo` covers private repositories, `public_repo` only public ones */
 			scope: string;
 		};
 	};
@@ -46,7 +50,7 @@ export const defaultConfig: CmsConfig = {
 	repo: { owner: '', name: '', branch: '' },
 	allowRepoSwitch: true,
 	configPath: '.pages.yml',
-	auth: { allowToken: true, oauth: { clientId: '', proxyUrl: '', scope: 'repo' } },
+	auth: { allowToken: true, oauth: { clientId: '', proxyUrl: '', appSlug: '', scope: 'repo' } },
 	demo: true
 };
 

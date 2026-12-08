@@ -8,10 +8,19 @@
 	let error = $state<string | null>(null);
 
 	onMount(async () => {
+		// fixed messages only: anyone can write this page's query string
+		const refused = page.url.searchParams.get('error');
+		if (refused) {
+			error =
+				refused === 'access_denied'
+					? 'GitHub sign-in was cancelled.'
+					: 'GitHub couldn’t complete the sign-in. Check the app’s callback URL.';
+			return;
+		}
 		const code = page.url.searchParams.get('code');
 		const state = page.url.searchParams.get('state');
 		if (!code || !state) {
-			error = 'Missing OAuth parameters.';
+			error = 'This page is only used to finish signing in with GitHub.';
 			return;
 		}
 		try {

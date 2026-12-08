@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { auth } from '$lib/auth.svelte';
 	import { session } from '$lib/session.svelte';
 	import { discardChanges } from '$lib/ui.svelte';
 
@@ -8,11 +9,16 @@
 
 	let value = $state('');
 	let repos = $state.raw<string[]>([]);
+	let listed = $state(false);
 	let error = $state<string | null>(null);
+	const github = session.backend.kind === 'github';
 
 	// suggestions only — any "owner/name" can be typed
 	session.backend.listRepos().then(
-		(list) => (repos = list),
+		(list) => {
+			repos = list;
+			listed = true;
+		},
 		() => {}
 	);
 
@@ -42,4 +48,10 @@
 		<p class="mb-2 text-sm text-red-500">{error}</p>
 	{/if}
 	<button type="submit" class="btn btn-primary w-full" disabled={!value.trim()}>Open</button>
+	{#if github && auth.installUrl}
+		<p class="mt-3 text-center text-xs text-fd-muted-foreground">
+			{#if listed && !repos.length}The app isn't installed on any repository yet.{/if}
+			<a class="text-fd-link hover:underline" href={auth.installUrl} target="_blank" rel="noreferrer">Choose which repositories it can access</a>
+		</p>
+	{/if}
 </form>

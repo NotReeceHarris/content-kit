@@ -25,15 +25,17 @@ export default defineCmsConfig({
 		branch: ''
 	},
 
-	// Let signed-in users open any repository their token can access
+	// Let signed-in users open any repository their sign-in can reach
 	allowRepoSwitch: true,
 
 	auth: {
+		// Token sign-in, shown only until "Sign in with GitHub" is set up below
 		allowToken: true,
-		// Fill both to enable "Continue with GitHub" (see oauth-proxy/README.md)
+		// "Sign in with GitHub": see oauth-proxy/README.md. None of these is secret.
 		oauth: {
 			clientId: '',
-			proxyUrl: ''
+			proxyUrl: '',
+			appSlug: ''
 		}
 	},
 

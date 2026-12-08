@@ -1,36 +1,85 @@
-# OAuth token-exchange proxy
+# Sign in with GitHub
 
-Only needed for the "Continue with GitHub" button. Token sign-in works without it.
+Finishing a GitHub sign-in needs the app's client secret, and GitHub doesn't
+allow that call from a browser. This small Cloudflare Worker does that one step,
+and renews tokens when they expire. Everything else goes from the browser
+straight to GitHub.
 
-GitHub's token endpoint doesn't allow browser requests, so this Cloudflare
-Worker (the same one Discussion Kit uses) does that single step: it receives
-`POST { code }` and returns `{ access_token }`.
+Setup takes a GitHub App, the Worker and three values in `cms.config.ts`.
 
-## Setup
+## 1. Register a GitHub App
 
-1. Create an OAuth app at <https://github.com/settings/developers>. Set the
-   callback URL to `https://<user>.github.io/<repo>/auth/callback`, matching
-   where you host the CMS.
-2. In `wrangler.toml`, set `GITHUB_CLIENT_ID` and `ALLOWED_ORIGINS`. An origin is
-   the scheme and host only, with no path.
-3. Deploy from this folder and add the client secret:
+Open this link with the `<...>` parts replaced, or fill in the same fields under
+[Developer settings](https://github.com/settings/apps/new):
 
-   ```sh
-   npx wrangler deploy
-   npx wrangler secret put GITHUB_CLIENT_SECRET
-   ```
+```
+https://github.com/settings/apps/new?name=<unique-name>&url=https://<user>.github.io/<repo>/&callback_urls[]=https://<user>.github.io/<repo>/auth/callback&callback_urls[]=http://localhost:5173/auth/callback&contents=write&webhook_active=false
+```
 
-4. In `cms.config.ts`, set `auth.oauth.clientId` and `auth.oauth.proxyUrl`.
+Check these before creating it:
 
-An OAuth app has one callback URL, so this setup won't sign you in on
-`localhost`. Use token sign-in for local development.
+- **Callback URLs:** where you host the CMS, plus `localhost` for development.
+- **Webhook:** not active.
+- **Repository permissions:** Contents, read and write. Nothing else is needed.
+- **Request user authorization (OAuth) during installation:** off.
+- **Where can this app be installed:** if the content repository belongs to
+  another account or an organisation, choose **Any account**, or register the app
+  under that organisation instead.
 
-## Access granted
+Leave token expiry on; the app renews tokens itself.
 
-An OAuth app can't be limited to one repository. The default `repo` scope grants
-access to every repository the user can reach, private ones included. If your
-content is public, set `auth.oauth.scope` to `public_repo`. For access to a
-single repository, use a fine-grained token instead.
+Then note the **Client ID**, and generate a **client secret**.
 
-Organisation repositories may also need an organisation owner to approve the
-OAuth app.
+## 2. Install the app on the content repository
+
+On the app's settings page, choose **Install App**, then pick the account and
+only the repositories to edit. Without this step you can sign in, but not save,
+and a private repository won't open.
+
+## 3. Deploy the Worker
+
+In `wrangler.toml`, set `GITHUB_CLIENT_ID`, and set `ALLOWED_ORIGINS` to where
+the CMS is hosted. An origin is the scheme and host only, with no path. Then,
+from this folder:
+
+```sh
+npx wrangler deploy
+npx wrangler secret put GITHUB_CLIENT_SECRET
+```
+
+The secret goes only into Wrangler's prompt. Never put it in a file here.
+
+## 4. Configure the app
+
+In `cms.config.ts`:
+
+```ts
+auth: {
+  oauth: {
+    clientId: '<Client ID>',
+    proxyUrl: 'https://content-kit-oauth.<your-subdomain>.workers.dev',
+    appSlug: '<the last part of github.com/apps/...>'
+  }
+}
+```
+
+The sign-in screen now shows **Sign in with GitHub** and no token field. To try
+it locally, run `npm run dev` and open <http://localhost:5173>.
+
+## What the sign-in can reach
+
+Only what both you and the app can: the repositories it is installed on, and only
+their contents.
+
+The browser keeps the access token (8 hours) and the refresh token that renews it
+(6 months) in `localStorage`. **Sign out** removes them from that browser; to cut
+off access entirely, revoke the app under GitHub's
+[Applications settings](https://github.com/settings/apps/authorizations).
+
+## Using an OAuth app instead
+
+It also works: leave `appSlug` empty, and there is nothing to install. The catch
+is reach. An OAuth app can't be limited to one repository, and the default `repo`
+scope covers every repository you can access, private ones included. If your
+content is public, set `auth.oauth.scope` to `public_repo`. Organisation
+repositories may also need an owner to approve the app.

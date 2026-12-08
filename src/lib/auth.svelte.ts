@@ -2,10 +2,31 @@ import { config } from './config';
 import { ApiError, type Backend, type Viewer } from './github/backend';
 import { DemoBackend } from './github/demo';
 import { GitHubBackend } from './github/github';
+import {
+	authorizeUrl,
+	pkceChallenge,
+	randomVerifier,
+	requestTokens,
+	TokenSource,
+	type TokenSet,
+	type TokenStore
+} from './github/oauth';
 
 const TOKEN_KEY = 'ck:token';
 const DEMO_KEY = 'ck:demo';
-const STATE_KEY = 'ck:oauth-state';
+const PENDING_KEY = 'ck:oauth';
+
+const tokenStore: TokenStore = {
+	load() {
+		try {
+			const saved = JSON.parse(localStorage.getItem(TOKEN_KEY) ?? 'null');
+			return typeof saved?.token === 'string' ? saved : null;
+		} catch {
+			return null;
+		}
+	},
+	save: (tokens) => localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens))
+};
 
 class Auth {
 	viewer = $state<Viewer | null>(null);
@@ -17,29 +38,51 @@ class Auth {
 		return Boolean(config.auth.oauth.clientId && config.auth.oauth.proxyUrl);
 	}
 
+	/** Where a GitHub App user chooses repositories; empty when not using one */
+	get installUrl() {
+		const slug = config.auth.oauth.appSlug;
+		return this.oauthAvailable && slug
+			? `https://github.com/apps/${encodeURIComponent(slug)}/installations/new`
+			: '';
+	}
+
 	async init() {
 		try {
-			if (config.demo && sessionStorage.getItem(DEMO_KEY)) {
-				await this.signInDemo();
-			} else {
-				const token = localStorage.getItem(TOKEN_KEY);
-				if (token) await this.signInWithToken(token);
-			}
+			if (config.demo && sessionStorage.getItem(DEMO_KEY)) await this.signInDemo();
+			else if (tokenStore.load()) await this.connect();
+			else localStorage.removeItem(TOKEN_KEY);
 		} catch (error) {
-			// forget a revoked token, but keep it through a network failure
+			// forget a sign-in GitHub rejects, but keep it through a network failure
 			if (error instanceof ApiError && error.status === 401) localStorage.removeItem(TOKEN_KEY);
 		}
 		this.loading = false;
 	}
 
-	async signInWithToken(token: string) {
-		const backend: GitHubBackend = new GitHubBackend(token.trim(), () => {
+	/** Sign in with a personal access token */
+	signInWithToken(token: string) {
+		return this.signIn({ token: token.trim() });
+	}
+
+	private async signIn(tokens: TokenSet) {
+		tokenStore.save(tokens);
+		try {
+			await this.connect();
+		} catch (error) {
+			localStorage.removeItem(TOKEN_KEY);
+			throw error;
+		}
+	}
+
+	private async connect() {
+		const source = new TokenSource(tokenStore, (refreshToken) =>
+			requestTokens(config.auth.oauth.proxyUrl, { refresh_token: refreshToken })
+		);
+		const backend: GitHubBackend = new GitHubBackend(source, () => {
 			// only a live session signs out; a rejected sign-in just throws
 			if (this.backend === backend) this.signOut();
 		});
 		const viewer = await backend.getViewer();
 		sessionStorage.removeItem(DEMO_KEY);
-		localStorage.setItem(TOKEN_KEY, token.trim());
 		this.backend = backend;
 		this.viewer = viewer;
 	}
@@ -51,38 +94,40 @@ class Auth {
 		this.backend = backend;
 	}
 
-	beginOAuth(redirectUri: string) {
+	/** Leaves the page for GitHub, which sends the user back to `redirectUri` */
+	async beginOAuth(redirectUri: string) {
 		const state = crypto.randomUUID();
-		sessionStorage.setItem(STATE_KEY, state);
-		const url = new URL('https://github.com/login/oauth/authorize');
-		url.searchParams.set('client_id', config.auth.oauth.clientId);
-		url.searchParams.set('redirect_uri', redirectUri);
-		url.searchParams.set('scope', config.auth.oauth.scope);
-		url.searchParams.set('state', state);
-		location.href = url.toString();
+		const verifier = randomVerifier();
+		sessionStorage.setItem(PENDING_KEY, JSON.stringify({ state, verifier }));
+		const { clientId, scope, appSlug } = config.auth.oauth;
+		location.href = authorizeUrl({
+			clientId,
+			redirectUri,
+			state,
+			challenge: await pkceChallenge(verifier),
+			// a GitHub App takes its permissions from its own settings, not a scope
+			scope: appSlug ? undefined : scope
+		});
 	}
 
 	async completeOAuth(code: string, state: string) {
-		const expected = sessionStorage.getItem(STATE_KEY);
-		sessionStorage.removeItem(STATE_KEY);
-		if (!expected || expected !== state) {
-			throw new Error('OAuth state mismatch. Please try signing in again.');
+		const pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null') as {
+			state: string;
+			verifier: string;
+		} | null;
+		sessionStorage.removeItem(PENDING_KEY);
+		if (!pending || pending.state !== state) {
+			throw new Error('This sign-in attempt is no longer valid. Please try again.');
 		}
-		const res = await fetch(config.auth.oauth.proxyUrl, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ code })
-		});
-		if (!res.ok) throw new Error('Token exchange failed.');
-		const data = (await res.json()) as { access_token?: string };
-		if (!data.access_token) throw new Error('Token exchange returned no token.');
-		await this.signInWithToken(data.access_token);
+		await this.signIn(
+			await requestTokens(config.auth.oauth.proxyUrl, { code, code_verifier: pending.verifier })
+		);
 	}
 
 	signOut() {
 		if (this.backend instanceof DemoBackend) this.backend.reset();
 		sessionStorage.removeItem(DEMO_KEY);
-		// leaving the demo must not throw away a stored GitHub token
+		// leaving the demo must not throw away a stored GitHub sign-in
 		if (this.backend?.kind === 'github') localStorage.removeItem(TOKEN_KEY);
 		this.backend = null;
 		this.viewer = null;
