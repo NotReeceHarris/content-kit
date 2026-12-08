@@ -33,9 +33,9 @@ export default defineCmsConfig({
 		allowToken: true,
 		// "Sign in with GitHub": see oauth-proxy/README.md. None of these is secret.
 		oauth: {
-			clientId: '',
-			proxyUrl: '',
-			appSlug: ''
+			clientId: 'Iv23liDE9Ahs9k418kLr',
+			proxyUrl: 'https://content-kit-oauth.reeceharris.workers.dev',
+			appSlug: 'content-kit-auth'
 		}
 	},
 

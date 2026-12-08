@@ -8,4 +8,4 @@ compatibility_date = "2025-01-01"
 ALLOWED_ORIGINS = "https://notreeceharris.github.io,http://localhost:5173"
 # Your GitHub App's (or OAuth app's) client id. Not secret — the secret is set
 # with `wrangler secret put GITHUB_CLIENT_SECRET`
-GITHUB_CLIENT_ID = ""
+GITHUB_CLIENT_ID = "Iv23liDE9Ahs9k418kLr"
